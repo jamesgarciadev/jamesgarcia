@@ -37,24 +37,34 @@ const MAX_BODY = 2048;
 
 const noContent = () => new Response(null, { status: 204 });
 
-async function handleTrack(request: Request, env: Env, url: URL): Promise<Response> {
-  if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
+// Anything that isn't a well-formed event from the site gets exactly what any
+// unknown URL gets (the site's 404 page), so the endpoint reveals nothing.
+function notFound(env: Env, url: URL): Promise<Response> {
+  return env.ASSETS.fetch(new Request(url, { method: "GET" }));
+}
 
-  // only accept events sent from the site itself
+async function handleTrack(request: Request, env: Env, url: URL): Promise<Response> {
+  const hidden = () => notFound(env, url);
+
+  if (request.method !== "POST") return hidden();
+
+  // only accept events sent by the site's own pages
   const origin = request.headers.get("Origin");
-  if (origin && new URL(origin).host !== url.host) return new Response("Forbidden", { status: 403 });
+  if (!origin || !sameHost(origin, url.host)) return hidden();
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site && site !== "same-origin") return hidden();
 
   const text = await request.text();
-  if (text.length > MAX_BODY) return new Response("Payload Too Large", { status: 413 });
+  if (text.length > MAX_BODY) return hidden();
 
   let body: { sid?: unknown; type?: unknown; data?: Record<string, unknown> };
   try {
     body = JSON.parse(text);
   } catch {
-    return new Response("Bad Request", { status: 400 });
+    return hidden();
   }
   const sid = typeof body.sid === "string" ? body.sid : "";
-  if (!SID_RE.test(sid)) return new Response("Bad Request", { status: 400 });
+  if (!SID_RE.test(sid)) return hidden();
   const data = body.data && typeof body.data === "object" ? body.data : {};
   const now = Date.now();
 
@@ -88,7 +98,7 @@ async function handleTrack(request: Request, env: Env, url: URL): Promise<Respon
       break;
     case "intro_exit": {
       const via = str(data.via);
-      if (!via || !EXITS.has(via)) return new Response("Bad Request", { status: 400 });
+      if (!via || !EXITS.has(via)) return hidden();
       // first exit wins — a later page-hide must not overwrite "proceed"
       update = env.DB.prepare(
         `UPDATE visits SET intro_exit = ?, intro_interacted = ?, intro_seconds = ?,
@@ -101,7 +111,7 @@ async function handleTrack(request: Request, env: Env, url: URL): Promise<Respon
       update = env.DB.prepare("UPDATE visits SET replays = replays + 1 WHERE sid = ?").bind(sid);
       break;
     default:
-      return new Response("Bad Request", { status: 400 });
+      return hidden();
   }
 
   await env.DB.batch([ensureRow, update]);
@@ -109,6 +119,14 @@ async function handleTrack(request: Request, env: Env, url: URL): Promise<Respon
 }
 
 // ── helpers ───────────────────────────────────────────────────────────
+
+function sameHost(origin: string, host: string): boolean {
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
 
 function str(v: unknown): string | null {
   return typeof v === "string" ? v : null;
