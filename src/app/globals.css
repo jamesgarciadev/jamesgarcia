@@ -34,6 +34,11 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Returning visitors skip the intro game — set pre-paint by the <head> script */
+html[data-intro-seen] [data-intro-overlay] {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

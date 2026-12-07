@@ -7,10 +7,12 @@ import Projects from "@/components/Projects";
 import Contact from "@/components/Contact";
 import Footer from "@/components/Footer";
 import LoadingScreen from "@/components/LoadingScreen";
+import VisitTracker from "@/components/VisitTracker";
 
 export default function Home() {
   return (
     <div className="flex min-h-screen flex-col">
+      <VisitTracker />
       <LoadingScreen />
       <Navbar />
       <main className="flex-1">

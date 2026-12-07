@@ -1,5 +1,6 @@
 import { Heart } from "lucide-react";
 import { profile } from "@/data/portfolio";
+import ReplayIntroButton from "@/components/ReplayIntroButton";
 
 export default function Footer() {
   return (
@@ -8,6 +9,7 @@ export default function Footer() {
         <p>
           © {new Date().getFullYear()} {profile.name}. All rights reserved.
         </p>
+        <ReplayIntroButton />
         <p className="flex items-center gap-1 font-mono">
           Built with <Heart size={14} className="fill-emerald-500 text-emerald-500" /> using Next.js &amp; Tailwind CSS
         </p>

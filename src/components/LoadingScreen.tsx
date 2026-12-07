@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { Heart } from "lucide-react";
+import { hasSeenIntro, markIntroSeen } from "@/lib/intro";
+import { track, type IntroExit } from "@/lib/track";
 
 type Phase = "loading" | "ready";
 
@@ -36,10 +38,31 @@ export default function LoadingScreen() {
   const [gameOver, setGameOver] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [gone, setGone] = useState(false);
+  // analytics for this intro run — kept in a ref so the game loop can write to it
+  const statsRef = useRef({ readyAt: 0, interacted: false, score: 0, gameOvers: 0, exited: false });
+
+  const reportExit = (via: IntroExit["via"]) => {
+    const s = statsRef.current;
+    if (s.exited) return;
+    s.exited = true;
+    track({
+      type: "intro_exit",
+      data: {
+        via,
+        interacted: s.interacted,
+        seconds: s.readyAt ? Math.round((performance.now() - s.readyAt) / 1000) : 0,
+        score: s.score,
+        gameOvers: s.gameOvers,
+      },
+    });
+  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    // returning visitor: the overlay is already hidden by CSS — skip all WebGL work
+    if (hasSeenIntro()) return;
+    track({ type: "intro_shown" });
 
     let renderer: THREE.WebGLRenderer | null = null;
     try {
@@ -185,6 +208,7 @@ export default function LoadingScreen() {
     const addScore = (n: number) => {
       sc += n;
       setScore(sc);
+      statsRef.current.score = Math.max(statsRef.current.score, sc); // best run across restarts
     };
 
     const firePlayerBullet = () => {
@@ -244,6 +268,7 @@ export default function LoadingScreen() {
       if (lv <= 0) {
         over = true;
         setGameOver(true);
+        statsRef.current.gameOvers += 1;
         // freeze the ship in a visible state — the invuln blink no longer runs,
         // so without this it could stay stuck on an invisible frame forever
         ship.visible = true;
@@ -259,6 +284,7 @@ export default function LoadingScreen() {
       if (["ArrowLeft", "ArrowRight", "a", "d", "A", "D"].includes(e.key)) e.preventDefault();
       if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
       if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
+      if (started && (keys.left || keys.right)) statsRef.current.interacted = true;
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
@@ -270,6 +296,7 @@ export default function LoadingScreen() {
       const visH = 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
       const visW = visH * camera.aspect;
       targetX = THREE.MathUtils.clamp(((e.clientX / window.innerWidth - 0.5) * visW), -FIELD_HALF_W, FIELD_HALF_W);
+      if (started) statsRef.current.interacted = true;
     };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
@@ -542,6 +569,7 @@ export default function LoadingScreen() {
       if (elapsed >= MIN_READY_MS && (modelReady || elapsed > MODEL_TIMEOUT_MS)) {
         clearInterval(readyTimer);
         started = true; // gameplay starts fresh at the moment of reveal
+        statsRef.current.readyAt = performance.now();
         setPhase("ready");
       }
     }, 100);
@@ -571,15 +599,38 @@ export default function LoadingScreen() {
     if (phase === "ready") btnRef.current?.focus();
   }, [phase]);
 
-  const proceed = () => {
+  const proceed = (via: "proceed" | "skip") => {
+    reportExit(via);
+    markIntroSeen();
     setLeaving(true);
     setTimeout(() => setGone(true), 450);
   };
+
+  // Escape skips the intro at any point, even while it's still loading
+  const onEscapeKey = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key === "Escape" && !hasSeenIntro()) proceed("skip");
+  });
+  // closed the tab / navigated away while the intro was still up
+  const onPageHide = useEffectEvent(() => {
+    if (!hasSeenIntro()) reportExit("left_page");
+  });
+
+  useEffect(() => {
+    if (gone || leaving) return;
+    const onKey = (e: KeyboardEvent) => onEscapeKey(e);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [gone, leaving]);
 
   if (gone) return null;
 
   return (
     <div
+      data-intro-overlay
       className={`fixed inset-0 z-[100] flex items-center justify-center bg-[#05060f] transition-opacity duration-500 ${leaving ? "opacity-0" : "opacity-100"}`}
       role="dialog"
       aria-modal="true"
@@ -634,13 +685,22 @@ export default function LoadingScreen() {
         ) : (
           <button
             ref={btnRef}
-            onClick={proceed}
+            onClick={() => proceed("proceed")}
             className="rounded-full bg-emerald-400 px-6 py-3 font-mono text-xs font-bold tracking-[0.2em] text-black shadow-[0_0_28px_rgba(52,211,153,0.45)] transition hover:bg-emerald-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 sm:text-sm"
           >
             PROCEED TO SITE →
           </button>
         )}
       </div>
+
+      {/* skip — available immediately, so nobody has to wait for the game to load */}
+      <button
+        type="button"
+        onClick={() => proceed("skip")}
+        className="absolute left-4 bottom-10 z-10 rounded-full border border-slate-600 px-4 py-2 font-mono text-[11px] tracking-[0.2em] text-slate-400 transition hover:border-emerald-400 hover:text-emerald-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 sm:text-xs"
+      >
+        SKIP INTRO <span className="hidden sm:inline">(ESC)</span>
+      </button>
 
       {/* controls hint — desktop only (drag is self-evident on touch) */}
       <p className="absolute bottom-4 left-0 right-0 hidden text-center font-mono text-[11px] tracking-widest text-slate-500 sm:block">

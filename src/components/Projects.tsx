@@ -14,26 +14,34 @@ export default function Projects() {
             key={project.title}
             className="group flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/50 p-6 transition-all duration-300 hover:-translate-y-1 hover:border-emerald-500/50 hover:shadow-lg hover:shadow-emerald-500/10"
           >
-            <div className="mb-4 flex items-center justify-between">
-              <a
-                href={project.repoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`${project.title} repository`}
-                className="text-zinc-500 transition-colors hover:text-emerald-400"
-              >
-                <FaGithub size={22} />
-              </a>
-              <a
-                href={project.demoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`${project.title} live demo`}
-                className="text-zinc-500 transition-colors hover:text-emerald-400"
-              >
-                <ExternalLink size={22} />
-              </a>
-            </div>
+            {(project.repoUrl || project.demoUrl) && (
+              <div className="mb-4 flex items-center justify-between">
+                {project.repoUrl ? (
+                  <a
+                    href={project.repoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${project.title} repository`}
+                    className="text-zinc-500 transition-colors hover:text-emerald-400"
+                  >
+                    <FaGithub size={22} />
+                  </a>
+                ) : (
+                  <span />
+                )}
+                {project.demoUrl && (
+                  <a
+                    href={project.demoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${project.title} live demo`}
+                    className="text-zinc-500 transition-colors hover:text-emerald-400"
+                  >
+                    <ExternalLink size={22} />
+                  </a>
+                )}
+              </div>
+            )}
 
             <h3 className="mb-2 text-xl font-semibold text-zinc-100 transition-colors group-hover:text-emerald-400">
               {project.title}

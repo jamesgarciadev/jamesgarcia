@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
+import { FileText, Menu, X } from "lucide-react";
 import { profile } from "@/data/portfolio";
 import { toggleBackgroundMode, useBackgroundMode } from "@/components/GalagaWeb";
 
@@ -63,6 +63,15 @@ export default function Navbar() {
 
         {/* Background toggle + mobile menu */}
         <div className="flex items-center gap-3">
+          <a
+            href={profile.resumeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden items-center gap-1.5 rounded-md border border-emerald-500/50 px-3 py-1.5 text-sm font-medium text-emerald-400 transition-colors hover:bg-emerald-500/10 md:flex"
+          >
+            <FileText size={14} aria-hidden />
+            Résumé
+          </a>
           <button
             type="button"
             role="switch"
@@ -121,6 +130,18 @@ export default function Navbar() {
               </a>
             </li>
           ))}
+          <li>
+            <a
+              href={profile.resumeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2 rounded-md px-2 py-3 text-sm font-medium text-emerald-400 transition-colors hover:bg-zinc-900"
+            >
+              <FileText size={16} aria-hidden />
+              Résumé (PDF)
+            </a>
+          </li>
         </ul>
       )}
     </header>

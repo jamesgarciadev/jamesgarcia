@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // LOCAL ONLY — run with `npm run admin`. Never deploy this config.
+  // It reads the live D1 database through your Cloudflare login.
+  "name": "jamesgarcia-admin-local",
+  "compatibility_date": "2026-11-14",
+  "main": "worker/admin.ts",
+  "workers_dev": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "portfolio-visits",
+      // must match the database_id in wrangler.jsonc
+      "database_id": "82945407-ae3c-4882-849b-f9f2c8a883f8",
+      "remote": true
+    }
+  ]
+}

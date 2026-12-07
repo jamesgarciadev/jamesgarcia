@@ -1,4 +1,4 @@
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, FileText } from "lucide-react";
 import { FaEnvelope, FaGithub, FaLinkedin } from "react-icons/fa";
 import { profile, socials } from "@/data/portfolio";
 import GalagaWeb from "@/components/GalagaWeb";
@@ -38,7 +38,7 @@ export default function Hero() {
           {profile.tagline}
         </p>
 
-        <div className="mt-10 flex items-center gap-4">
+        <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
           <a
             href="#projects"
             className="rounded-md bg-emerald-500 px-6 py-3 font-medium text-zinc-950 transition-all hover:bg-emerald-400 hover:shadow-lg hover:shadow-emerald-500/25"
@@ -50,6 +50,15 @@ export default function Hero() {
             className="rounded-md border border-zinc-700 px-6 py-3 font-medium text-zinc-200 transition-all hover:border-emerald-400 hover:text-emerald-400"
           >
             Get In Touch
+          </a>
+          <a
+            href={profile.resumeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-2 rounded-md border border-zinc-700 px-6 py-3 font-medium text-zinc-200 transition-all hover:border-emerald-400 hover:text-emerald-400"
+          >
+            <FileText size={18} aria-hidden />
+            Résumé
           </a>
         </div>
 

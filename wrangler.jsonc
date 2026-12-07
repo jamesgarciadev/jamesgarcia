@@ -2,9 +2,27 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "jamesgarcia",
   "compatibility_date": "2026-11-14",
-  // Pure static site: serve the Next.js static export (out/) as Workers assets.
-  // No JS worker needed — Cloudflare's edge serves the files directly.
+  // Worker for the Next.js static export (out/): static files are served directly,
+  // only /api/* runs the Worker (visit tracking into D1). The dashboard is local-only:
+  // see wrangler.admin.jsonc.
+  "main": "worker/index.ts",
   "assets": {
-    "directory": "./out"
-  }
+    "directory": "./out",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "portfolio-visits",
+      // created with: npx wrangler d1 create portfolio-visits
+      "database_id": "82945407-ae3c-4882-849b-f9f2c8a883f8",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "RETENTION_DAYS": "90"
+  },
+  // daily cleanup of visits older than RETENTION_DAYS
+  "triggers": { "crons": ["17 3 * * *"] }
 }
