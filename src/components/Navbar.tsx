@@ -68,7 +68,7 @@ export default function Navbar() {
             type="button"
             onClick={replayIntro}
             title="Play the intro game again"
-            className="hidden items-center gap-1.5 rounded-md border border-zinc-700 px-3 py-1.5 text-sm font-medium text-zinc-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-400 md:flex"
+            className="hidden items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-zinc-300 transition-colors hover:bg-zinc-800/60 hover:text-emerald-400 md:flex"
           >
             <Gamepad2 size={14} aria-hidden />
             Play

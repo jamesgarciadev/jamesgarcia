@@ -7,9 +7,9 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 // light → the background disappears entirely (plain page behind it)
 export type BackgroundMode = "dark" | "light";
 
-// The background always starts ON (animated) on every visit — the toggle is
-// per-visit only and never persisted, so a stale "off" can't stick around.
-let mode: BackgroundMode = "dark";
+// The background starts OFF on every visit (it's heavy on phones) — visitors can
+// switch it on from the navbar. The toggle is per-visit only, never persisted.
+let mode: BackgroundMode = "light";
 
 const listeners = new Set<() => void>();
 
@@ -35,7 +35,7 @@ export function toggleBackgroundMode() {
 }
 
 export function useBackgroundMode(): BackgroundMode {
-  return useSyncExternalStore(subscribe, getBackgroundMode, () => "dark");
+  return useSyncExternalStore(subscribe, getBackgroundMode, () => "light");
 }
 
 // ── the cube web itself ───────────────────────────────────────────────
@@ -123,8 +123,12 @@ export default function GalagaWeb() {
     const reducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
+    // phones/tablets: lower resolution, fewer cubes, 30fps — keeps scrolling smooth
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    const MAX_DPR = touch ? 1.25 : 2;
+    const FRAME_MS = touch ? 1000 / 30 : 0;
 
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
     let gems: Gem[] = [];
     let particles: Particle[] = [];
     let width = 0;
@@ -134,6 +138,8 @@ export default function GalagaWeb() {
     let visible = true;
     let last = performance.now();
     const mouse = { x: -9999, y: -9999, active: false };
+    const BUCKETS = 4;
+    const buckets: number[][] = Array.from({ length: BUCKETS }, () => []);
 
     // drag state
     let dragged: Particle | null = null;
@@ -141,7 +147,9 @@ export default function GalagaWeb() {
     let trail: { x: number; y: number; t: number }[] = [];
 
     function spawn() {
-      const count = Math.max(35, Math.min(90, Math.round((width * height) / 18000)));
+      const count = touch
+        ? Math.max(18, Math.min(30, Math.round((width * height) / 22000)))
+        : Math.max(35, Math.min(90, Math.round((width * height) / 18000)));
       particles = Array.from({ length: count }, () => ({
         x: Math.random() * width,
         y: Math.random() * height,
@@ -155,10 +163,16 @@ export default function GalagaWeb() {
     }
 
     function resize() {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = canvas!.clientWidth;
-      height = canvas!.clientHeight;
-      if (!width || !height) return;
+      const w = canvas!.clientWidth;
+      const h = canvas!.clientHeight;
+      if (!w || !h) return;
+      // Mobile browsers resize the viewport while scrolling (address bar shows/hides).
+      // Rebuilding the canvas and respawning every time causes visible jank, so
+      // small height-only changes just stretch the existing canvas instead.
+      if (w === width && Math.abs(h - height) < 160 && particles.length) return;
+      dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+      width = w;
+      height = h;
       canvas!.width = width * dpr;
       canvas!.height = height * dpr;
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -204,7 +218,9 @@ export default function GalagaWeb() {
       ctx!.clearRect(0, 0, width, height);
       ctx!.lineWidth = 1;
 
-      // cube-to-cube web
+      // cube-to-cube web — lines are grouped by fade level so each group is one
+      // stroke() call (a few per frame instead of one per line)
+      for (const path of buckets) path.length = 0;
       for (let i = 0; i < particles.length; i++) {
         const a = particles[i];
         for (let j = i + 1; j < particles.length; j++) {
@@ -212,14 +228,25 @@ export default function GalagaWeb() {
           const dx = a.x - b.x;
           const dy = a.y - b.y;
           if (Math.abs(dx) > LINK_DIST || Math.abs(dy) > LINK_DIST) continue;
-          const d = Math.hypot(dx, dy);
-          if (d >= LINK_DIST) continue;
-          ctx!.strokeStyle = `rgba(52, 211, 153, ${(1 - d / LINK_DIST) * 0.2})`;
-          ctx!.beginPath();
-          ctx!.moveTo(a.x, a.y);
-          ctx!.lineTo(b.x, b.y);
-          ctx!.stroke();
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= LINK_DIST * LINK_DIST) continue;
+          const k = Math.min(
+            BUCKETS - 1,
+            Math.floor((1 - Math.sqrt(d2) / LINK_DIST) * BUCKETS)
+          );
+          buckets[k].push(a.x, a.y, b.x, b.y);
         }
+      }
+      for (let k = 0; k < BUCKETS; k++) {
+        const pts = buckets[k];
+        if (!pts.length) continue;
+        ctx!.strokeStyle = `rgba(52, 211, 153, ${((k + 0.5) / BUCKETS) * 0.2})`;
+        ctx!.beginPath();
+        for (let n = 0; n < pts.length; n += 4) {
+          ctx!.moveTo(pts[n], pts[n + 1]);
+          ctx!.lineTo(pts[n + 2], pts[n + 3]);
+        }
+        ctx!.stroke();
       }
 
       // web lines to the cursor + anchor dot (dark mode only)
@@ -247,20 +274,24 @@ export default function GalagaWeb() {
       }
 
       // cubes on top of the web
+      ctx!.globalAlpha = 0.9;
       for (const p of particles) {
         const s = p.gem.size * p.scale;
-        ctx!.save();
-        ctx!.translate(p.x, p.y);
-        ctx!.rotate(p.rot);
-        ctx!.globalAlpha = 0.9;
+        const cos = Math.cos(p.rot) * dpr;
+        const sin = Math.sin(p.rot) * dpr;
+        ctx!.setTransform(cos, sin, -sin, cos, p.x * dpr, p.y * dpr);
         ctx!.drawImage(p.gem.canvas, -s / 2, -s / 2, s, s);
-        ctx!.restore();
       }
+      ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx!.globalAlpha = 1;
     }
 
     function frame(now: number) {
       if (!running) return;
+      if (now - last < FRAME_MS - 1) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const dt = Math.min(now - last, 50);
       last = now;
       if (visible && !document.hidden) {
@@ -344,6 +375,7 @@ export default function GalagaWeb() {
     }
 
     function onPointerMove(e: PointerEvent) {
+      if (!running && !dragged) return; // background off: ignore the pointer
       const r = canvas!.getBoundingClientRect();
       mouse.x = e.clientX - r.left;
       mouse.y = e.clientY - r.top;
@@ -377,8 +409,8 @@ export default function GalagaWeb() {
     // ── mode switching (navbar toggle) ──────────────────────────────
     function applyMode(next: BackgroundMode) {
       if (next === "light") {
-        // light mode: the web just disappears — no frozen frame left behind.
-        // The loop keeps running; IntersectionObserver pauses drawing while hidden.
+        // off: the web disappears and the animation loop stops completely
+        stopLoop();
         endDrag();
         mouse.active = false;
         canvas!.style.display = "none";
