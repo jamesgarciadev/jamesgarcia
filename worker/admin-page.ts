@@ -39,6 +39,7 @@ export const adminPage = /* html */ `<!doctype html>
   .skip { background:#f59e0b26; color:#fcd34d; }
   .left { background:#ef444426; color:#fca5a5; }
   .none { background:#27272a; color:#a1a1aa; }
+  .again { background:#a855f726; color:#d8b4fe; margin-left:4px; }
   .me { color:var(--accent); font-size:11px; margin-left:4px; }
   .empty, .error { padding:32px; text-align:center; color:var(--muted); }
   .error { color:#fca5a5; }
@@ -141,7 +142,7 @@ export const adminPage = /* html */ `<!doctype html>
       ["Skipped", count((v) => outcome(v) === "skip")],
       ["Left during intro", count((v) => outcome(v) === "left")],
       ["Returning", count((v) => v.is_returning)],
-      ["Replays", list.reduce((n, v) => n + (v.replays || 0), 0)],
+      ["Played again", count((v) => v.replays > 0)],
     ];
     const cards = $("cards");
     cards.replaceChildren(...stats.map(([label, n]) => {
@@ -161,6 +162,7 @@ export const adminPage = /* html */ `<!doctype html>
       const ipCell = el("td", "mono", v.ip || "—");
       if (data.me && v.ip === data.me) ipCell.append(el("span", "me", "(you)"));
       const tag = el("td"); tag.append(el("span", "tag " + cls, label));
+      if (v.replays > 0) tag.append(el("span", "tag again", "Played again" + (v.replays > 1 ? " ×" + v.replays : "")));
       const place = [v.city, v.region, v.country].filter(Boolean).join(", ") || "—";
       const played = v.intro_seconds != null ? v.intro_seconds + "s" + (v.intro_game_overs ? " · " + v.intro_game_overs + " game over" + (v.intro_game_overs > 1 ? "s" : "") : "") : "—";
       tr.append(

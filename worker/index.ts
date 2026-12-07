@@ -89,8 +89,11 @@ async function handleTrack(request: Request, env: Env, url: URL): Promise<Respon
   let update: D1PreparedStatement;
   switch (body.type) {
     case "visit":
+      // a replay reloads the page in the same tab session: keep the original
+      // referrer and returning flag instead of overwriting them
       update = env.DB.prepare(
-        "UPDATE visits SET referrer = ?, screen = ?, is_returning = ? WHERE sid = ?",
+        `UPDATE visits SET referrer = COALESCE(referrer, ?), screen = COALESCE(screen, ?),
+           is_returning = MAX(is_returning, ?) WHERE sid = ?`,
       ).bind(clip(str(data.referrer), 500), clip(str(data.screen), 20), data.returning ? 1 : 0, sid);
       break;
     case "intro_shown":
@@ -99,11 +102,16 @@ async function handleTrack(request: Request, env: Env, url: URL): Promise<Respon
     case "intro_exit": {
       const via = str(data.via);
       if (!via || !EXITS.has(via)) return hidden();
-      // first exit wins — a later page-hide must not overwrite "proceed"
+      // The first exit is the visitor's outcome (played / proceeded / skipped / left).
+      // Later exits come from "Play" replays: they add time and game overs, keep the best score.
       update = env.DB.prepare(
-        `UPDATE visits SET intro_exit = ?, intro_interacted = ?, intro_seconds = ?,
-           intro_score = ?, intro_game_overs = ?
-         WHERE sid = ? AND intro_exit IS NULL`,
+        `UPDATE visits SET
+           intro_exit = COALESCE(intro_exit, ?1),
+           intro_interacted = MAX(COALESCE(intro_interacted, 0), ?2),
+           intro_seconds = COALESCE(intro_seconds, 0) + ?3,
+           intro_score = MAX(COALESCE(intro_score, 0), ?4),
+           intro_game_overs = COALESCE(intro_game_overs, 0) + ?5
+         WHERE sid = ?6`,
       ).bind(via, data.interacted ? 1 : 0, int(data.seconds), int(data.score), int(data.gameOvers), sid);
       break;
     }

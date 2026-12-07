@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { FileText, Menu, X } from "lucide-react";
+import { FileText, Gamepad2, Menu, X } from "lucide-react";
 import { profile } from "@/data/portfolio";
+import { replayIntro } from "@/lib/intro";
 import { toggleBackgroundMode, useBackgroundMode } from "@/components/GalagaWeb";
 
 const links = [
@@ -63,6 +64,15 @@ export default function Navbar() {
 
         {/* Background toggle + mobile menu */}
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={replayIntro}
+            title="Play the intro game again"
+            className="hidden items-center gap-1.5 rounded-md border border-zinc-700 px-3 py-1.5 text-sm font-medium text-zinc-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-400 md:flex"
+          >
+            <Gamepad2 size={14} aria-hidden />
+            Play
+          </button>
           <a
             href={profile.resumeUrl}
             target="_blank"
@@ -141,6 +151,19 @@ export default function Navbar() {
               <FileText size={16} aria-hidden />
               Résumé (PDF)
             </a>
+          </li>
+          <li>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                replayIntro();
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-3 text-sm text-zinc-300 transition-colors hover:bg-zinc-900 hover:text-emerald-400"
+            >
+              <Gamepad2 size={16} aria-hidden />
+              Play the intro game
+            </button>
           </li>
         </ul>
       )}
